@@ -10,8 +10,9 @@ When you press Space, Tab or a sign like `?` or `!`, Flipkey looks at the last w
 If the word looks wrong in the current layout but is a real word in the other one, Flipkey retypes it and switches the layout.
 It switches to the layout you last used for that language, so it keeps ABC or U.S., Russian or Russian – PC, as you had them.
 If the layout changed while you typed a word, so half of it came out in each script, Flipkey retypes the whole word in one layout when it ends: the one where it is a real word, else the layout the word started in.
-Short words typed just before it in the same wrong layout get fixed too, so `pf lfdfq` becomes `за давай`.
-Enter never triggers a fix, because in chats it sends the message before the fix could land.
+Words typed just before it in the same wrong layout get fixed too, even single letters, so `b byjulf` becomes `и иногда`.
+Quotes and brackets around a word stay as they are, so `"ghbdtn"` becomes `"привет"` even though the quote key is `э` in the Russian layout.
+Enter never fixes a word or switches the layout, because in chats it sends the message at once.
 
 Tap Shift twice quickly (a Shift you hold or use with a click doesn't count) to:
 
@@ -50,4 +51,4 @@ Without it the build is ad-hoc signed, and macOS silently drops the grant after 
 - Double Shift also triggers whatever else listens for it, such as Search Everywhere in JetBrains IDEs.
 - It ignores `ё` and Russian punctuation keys.
 - It leaves alone words the spell checker doesn't know, such as names and slang.
-- A single letter, like `b` for `и`, is never fixed automatically, because a lone `B` is often meant. Use double Shift for it.
+- A single letter on its own, like `b` for `и`, is fixed only together with the wrong-layout word after it, because a lone `B` is often meant. Use double Shift for it.

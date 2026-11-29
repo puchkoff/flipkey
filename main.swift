@@ -91,27 +91,48 @@ func gibberish(_ s: String, _ lang: String) -> Bool {
 }
 
 func guessFix(_ w: [Key], currentRu ru: Bool) -> (erase: Int, text: String)? {
-    let cur = text(w, ru: ru), other = text(w, ru: !ru), otherLang = ru ? "en" : "ru"
-    guard other.allSatisfy(\.isLetter), other.contains(where: vowels[otherLang]!.contains),
-          gibberish(cur, ru ? "ru" : "en") else { return nil }
-    return (w.count, other)
+    let otherLang = ru ? "en" : "ru"
+    for t in trims(w, currentRu: ru) {
+        let other = text(t.core, ru: !ru)
+        guard other.allSatisfy(\.isLetter), other.contains(where: vowels[otherLang]!.contains),
+              gibberish(text(t.core, ru: ru), ru ? "ru" : "en") else { continue }
+        return (w.count, t.head + other + t.tail)
+    }
+    return nil
 }
 
-// Enter often sends a message at once, so only sure fixes run there: learned words, nonsense, no vowels.
-func enterFix(_ w: [Key], currentRu ru: Bool) -> (erase: Int, text: String)? {
-    if let f = learnedFix(w, currentRu: ru) ?? guessFix(w, currentRu: ru) { return f }
-    let cur = text(w, ru: ru)
-    guard cur.count >= 3, !cur.contains(where: vowels[ru ? "ru" : "en"]!.contains),
-          let f = converted(w, currentRu: ru) else { return nil }
-    return (w.count, f)
+// In the English layout the quote and bracket keys are Russian letters ("э", "х"), so `"ghbdtn"` hides "привет".
+// Returns the word as is, then with such signs cut off its edges, fewest cut first.
+func trims(_ w: [Key], currentRu ru: Bool) -> [(head: String, core: [Key], tail: String)] {
+    guard !ru else { return [("", w, "")] }
+    let sign = { (k: Key) in !Character(keys[k.code]!.0).isLetter }
+    let maxHead = w.prefix(while: sign).count, maxTail = w.reversed().prefix(while: sign).count
+    var out: [(head: String, core: [Key], tail: String)] = []
+    for cut in 0...(maxHead + maxTail) {
+        for h in 0...min(cut, maxHead) where cut - h <= maxTail && cut < w.count {
+            let t = cut - h
+            out.append((text(Array(w.prefix(h)), ru: false), Array(w.dropFirst(h).dropLast(t)), text(Array(w.suffix(t)), ru: false)))
+        }
+    }
+    return out
+}
+
+// The word converted, keeping any quotes or brackets around it as typed.
+func convertedTrimmed(_ w: [Key], currentRu ru: Bool, minLength: Int) -> String? {
+    let all = trims(w, currentRu: ru)
+    // The spell checker passes short odd words like "Эи", so in `"b` the quote must be a quote.
+    for t in all where t.core.count >= minLength && !(all.count > 1 && t.core.count < 3 && t.core.count == w.count) {
+        if let f = converted(t.core, currentRu: ru) { return t.head + f + t.tail }
+    }
+    return nil
 }
 
 // The words right before a word, each followed by one space, that were typed in the same wrong layout,
 // like "b" in "b ghbdtn". Returns how many characters they take and their fixed text, spaces included.
-func wrongBefore(_ prev: [[Key]], currentRu ru: Bool, minLength: Int = 1) -> (erase: Int, text: String) {
+func wrongBefore(_ prev: [[Key]], currentRu ru: Bool) -> (erase: Int, text: String) {
     var text = "", erase = 0
     for p in prev.reversed() {
-        guard p.count >= minLength, let f = converted(p, currentRu: ru) else { break }
+        guard let f = convertedTrimmed(p, currentRu: ru, minLength: 1) else { break }
         text = f + " " + text
         erase += p.count + 1
     }
@@ -119,19 +140,11 @@ func wrongBefore(_ prev: [[Key]], currentRu ru: Bool, minLength: Int = 1) -> (er
 }
 
 // Fixes the word plus the words right before it that were typed in the same wrong layout,
-// so "bf ghbdtn" becomes "иа привет". Single letters are never fixed automatically: "B" is often meant.
+// so "b byjulf" becomes "и иногда". A single letter alone is never fixed automatically: "B" is often meant.
 func fixPhrase(_ prev: [[Key]], _ word: [Key], currentRu ru: Bool) -> (erase: Int, text: String)? {
-    var core = word, tail = ""
-    while true {
-        if core.count >= 2, let fix = converted(core, currentRu: ru) {
-            let b = wrongBefore(prev, currentRu: ru, minLength: 2)
-            return (b.erase + word.count, b.text + fix + tail)
-        }
-        // In "ghbdtn," the comma key is the Russian "б" but was meant as punctuation; retry without it.
-        guard !ru, let k = core.last, !Character(keys[k.code]!.0).isLetter else { return nil }
-        tail = text([k], ru: false) + tail
-        core.removeLast()
-    }
+    guard let fix = convertedTrimmed(word, currentRu: ru, minLength: 2) else { return nil }
+    let b = wrongBefore(prev, currentRu: ru)
+    return (b.erase + word.count, b.text + fix)
 }
 
 // A word whose keys were typed in both layouts, e.g. when the layout switched mid-word, shows half in each script.
@@ -329,7 +342,7 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
         prev.words = []  // the next word is no longer one space away from these
         return pass
     }
-    if code == returnKey, enterFix(word, currentRu: current == "ru") == nil {
+    if code == returnKey {  // Enter may send a chat message at once; never retype or switch on it
         lastWord = (word, tail, current, prev.words); lastFix = nil; prev.words = []
         return pass
     }
@@ -342,8 +355,7 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
         return nil
     }
     let isRu = current == "ru"
-    guard let fix = code == returnKey ? enterFix(word, currentRu: isRu)
-            : fixPhrase(prev.words, word, currentRu: isRu) ?? learnedFix(word, currentRu: isRu)
+    guard let fix = fixPhrase(prev.words, word, currentRu: isRu) ?? learnedFix(word, currentRu: isRu)
             ?? guessFix(word, currentRu: isRu) else {
         lastWord = (word, tail, current, prev.words); lastFix = nil
         prev.words = tail == " " ? Array((prev.words + [word]).suffix(5)) : []
@@ -359,16 +371,19 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
 }
 
 if CommandLine.arguments.contains("--selftest") {
-    let byChar = Dictionary(uniqueKeysWithValues: keys.map { ($0.value.0, $0.key) })
-    let typed = { (en: String) in en.map { Key(code: byChar[String($0)]!, shift: false) } }
+    let byChar = Dictionary(uniqueKeysWithValues: keys.flatMap { [($0.value.0, ($0.key, false)), ($0.value.1, ($0.key, true))] })
+    let typed = { (en: String) in en.map { Key(code: byChar[String($0)]!.0, shift: byChar[String($0)]!.1) } }
     assert(converted(typed("ghbdtn"), currentRu: false) == "привет")
     assert(converted(typed("hello"), currentRu: false) == nil)
     assert(converted(typed("hello"), currentRu: true) == "hello")  // typed as "руддщ"
     assert(converted(typed("vbh"), currentRu: true) == nil)  // "мир" is a real word
     assert(fixPhrase([], typed("b"), currentRu: false) == nil)  // lone "и" is too ambiguous
-    assert(fixPhrase([typed("b")], typed("ghbdtn"), currentRu: false)! == (6, "привет"))  // "B" may be meant
+    assert(fixPhrase([typed("b")], typed("byjulf"), currentRu: false)! == (8, "и иногда"))
+    assert(fixPhrase([], typed("\"ghbdtn\""), currentRu: false)! == (8, "\"привет\""))  // quotes kept
+    assert(fixPhrase([], typed("[ghbdtn]"), currentRu: false)! == (8, "[привет]"))
+    assert(fixPhrase([typed("\"b")], typed("byjulf"), currentRu: false)! == (9, "\"и иногда"))
     assert(fixPhrase([typed("pf")], typed("ghbdtn"), currentRu: false)! == (9, "за привет"))
-    assert(fixPhrase([typed("hello"), typed("d")], typed("ljvt"), currentRu: false)! == (4, "доме"))
+    assert(fixPhrase([typed("hello"), typed("d")], typed("ljvt"), currentRu: false)! == (6, "в доме"))
     assert(fixPhrase([], typed("ghbdtn,"), currentRu: false)! == (7, "привет,"))  // comma kept as punctuation
     assert(fixPhrase([], typed("k.,k."), currentRu: false)! == (5, "люблю"))  // here "," and "." are letters
     assert(wrongBefore([typed("hello"), typed("pf"), typed("b")], currentRu: false) == (5, "за и "))  // double Shift on "b pf"
@@ -401,8 +416,6 @@ if CommandLine.arguments.contains("--selftest") {
     assert(guessFix(typed("cvthl;ty"), currentRu: false)! == (8, "смерджен"))  // ";" inside the word
     assert(guessFix(typed("hello"), currentRu: false) == nil)
     assert(guessFix(typed("ghbdtn"), currentRu: true) == nil)  // "привет" is a real word
-    assert(enterFix(typed("ghbdtn"), currentRu: false)! == (6, "привет"))  // no vowels
-    assert(enterFix(typed("hello"), currentRu: false) == nil)
     print("selftest ok")
     exit(0)
 }
