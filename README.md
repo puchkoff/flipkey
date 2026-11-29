@@ -10,6 +10,7 @@ When you press Space, Tab or a sign like `?` or `!`, Flipkey looks at the last w
 If the word looks wrong in the current layout but is a real word in the other one, Flipkey retypes it and switches the layout.
 It switches to the layout you last used for that language, so it keeps ABC or U.S., Russian or Russian – PC, as you had them.
 If the layout changed while you typed a word, so half of it came out in each script, Flipkey retypes the whole word in one layout when it ends: the one where it is a real word, else the layout the word started in.
+Flipkey never swaps one piece of nonsense for another: a guess is retyped only if the new text reads better than the old.
 Words typed just before it in the same wrong layout get fixed too, even single letters, so `b byjulf` becomes `и иногда`.
 Quotes and brackets around a word stay as they are, so `"ghbdtn"` becomes `"привет"` even though the quote key is `э` in the Russian layout.
 Enter never fixes a word or switches the layout, because in chats it sends the message at once.

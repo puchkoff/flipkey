@@ -95,7 +95,8 @@ func guessFix(_ w: [Key], currentRu ru: Bool) -> (erase: Int, text: String)? {
     for t in trims(w, currentRu: ru) {
         let other = text(t.core, ru: !ru)
         guard other.allSatisfy(\.isLetter), other.contains(where: vowels[otherLang]!.contains),
-              gibberish(text(t.core, ru: ru), ru ? "ru" : "en") else { continue }
+              gibberish(text(t.core, ru: ru), ru ? "ru" : "en"),
+              !gibberish(other, otherLang) else { continue }  // never trade nonsense for other nonsense
         return (w.count, t.head + other + t.tail)
     }
     return nil
@@ -153,6 +154,8 @@ func mixedFix(_ w: [Key], currentRu ru: Bool) -> (erase: Int, text: String, ru: 
     guard let first = w.first, w.contains(where: { $0.ru != first.ru }) else { return nil }
     var toRu = first.ru
     if isWord(text(w, ru: ru), ru ? "ru" : "en") { toRu = ru } else if isWord(text(w, ru: !ru), ru ? "en" : "ru") { toRu = !ru }
+    // Neither is a word: don't pick the start layout if it reads as nonsense and the other doesn't.
+    else if gibberish(text(w, ru: toRu), toRu ? "ru" : "en"), !gibberish(text(w, ru: !toRu), toRu ? "en" : "ru") { toRu = !toRu }
     return (w.count, text(w, ru: toRu), toRu)
 }
 
@@ -416,6 +419,7 @@ if CommandLine.arguments.contains("--selftest") {
     assert(guessFix(typed("cvthl;ty"), currentRu: false)! == (8, "смерджен"))  // ";" inside the word
     assert(guessFix(typed("hello"), currentRu: false) == nil)
     assert(guessFix(typed("ghbdtn"), currentRu: true) == nil)  // "привет" is a real word
+    assert(guessFix(typed("sop[os"), currentRu: false) == nil)  // "ыщзхщы" is no better
     print("selftest ok")
     exit(0)
 }
