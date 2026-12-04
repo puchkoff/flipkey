@@ -171,6 +171,10 @@ func learn(selection sel: String, fromRu ru: Bool) {
 func learnedFix(_ w: [Key], currentRu ru: Bool) -> (erase: Int, text: String)? {
     w.count >= 2 && (learned[learnKey(w, ru ? "ru" : "en")] ?? 0) >= learnAfter ? (w.count, text(w, ru: !ru)) : nil
 }
+// "гьге" learned as a mistyped "umut" means "umut" is wanted as typed, so it is never converted.
+func learnedKeep(_ w: [Key], currentRu ru: Bool) -> Bool {
+    (learned[learnKey(w, ru ? "en" : "ru")] ?? 0) >= learnAfter
+}
 
 func lang(_ s: TISInputSource) -> String? {
     guard let p = TISGetInputSourceProperty(s, kTISPropertyInputSourceLanguages) else { return nil }
@@ -265,6 +269,7 @@ func onDoubleShift() {
     if let f = lastFix {
         lastFix = nil
         erase(f.text.count + f.tail.count)
+        learn(selection: f.text, fromRu: f.lang == "en")  // the fix was wrong: keep the typed word from now on
         select(lang: f.lang)
         typeText(swapLayout(f.text, toRu: f.lang == "ru") + f.tail)
     } else if let w = lastWord {
@@ -358,8 +363,8 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
         return nil
     }
     let isRu = current == "ru"
-    guard let fix = fixPhrase(prev.words, word, currentRu: isRu) ?? learnedFix(word, currentRu: isRu)
-            ?? guessFix(word, currentRu: isRu) else {
+    guard !learnedKeep(word, currentRu: isRu), let fix = fixPhrase(prev.words, word, currentRu: isRu)
+            ?? learnedFix(word, currentRu: isRu) ?? guessFix(word, currentRu: isRu) else {
         lastWord = (word, tail, current, prev.words); lastFix = nil
         prev.words = tail == " " ? Array((prev.words + [word]).suffix(5)) : []
         return pass
@@ -412,6 +417,10 @@ if CommandLine.arguments.contains("--selftest") {
     assert(learnedFix(typed("nbgf"), currentRu: false)! == (4, "типа"))
     learn(selection: "b ghbdtn", fromRu: false)  // several words: not learned
     assert(learned["en:b ghbdtn"] == nil)
+    learned = [:]
+    assert(learnedKeep(typed("umut"), currentRu: false) == false)
+    learn(selection: "гьге", fromRu: true)  // what undoing "umut" -> "гьге" learns
+    assert(learnedKeep(typed("umut"), currentRu: false) && learnedFix(typed("umut"), currentRu: true)! == (4, "umut"))
     learned = [:]
     let mixed = typed("ghbdtn").enumerated().map { Key(code: $1.code, shift: false, ru: $0 >= 3) }  // "ghbвет"
     assert(mixedFix(mixed, currentRu: true)! == (6, "привет", true))

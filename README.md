@@ -21,7 +21,8 @@ Tap Shift twice quickly (a Shift you hold or use with a click doesn't count) to:
 - convert the word you are typing, or the last word if Flipkey left it alone (a name, slang), together with short words like `b` (и) typed before it in the same wrong layout; press again to flip it back;
 - with text selected, retype the selection in the other layout and switch to that layout.
 
-If you convert the same word by hand with double Shift twice (typed or selected), Flipkey learns it and fixes it automatically from then on.
+If you convert a word by hand with double Shift (typed or selected), Flipkey learns it and fixes it automatically from then on.
+If you undo a fix with double Shift, Flipkey learns that too and leaves that word as typed from then on.
 The menu bar icon > Learned Words… opens a window with these words; remove one, or use Clear All.
 
 A word "looks wrong" when the macOS spell checker rejects it or when it has no vowels.
